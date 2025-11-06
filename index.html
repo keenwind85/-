@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>바나나 피하기 게임</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .game-container {
+            text-align: center;
+        }
+
+        h1 {
+            color: white;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        #gameCanvas {
+            border: 4px solid white;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            background: #87CEEB;
+        }
+
+        .info {
+            margin-top: 20px;
+            color: white;
+            font-size: 1.2em;
+        }
+
+        .score {
+            font-size: 1.5em;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        .controls {
+            margin-top: 15px;
+            padding: 15px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+        }
+
+        .controls p {
+            margin: 5px 0;
+            color: white;
+            font-size: 0.9em;
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+        }
+
+        #gameOver h2 {
+            font-size: 2em;
+            margin-bottom: 20px;
+        }
+
+        #gameOver button {
+            margin-top: 20px;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        #gameOver button:hover {
+            background: #764ba2;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🍌 바나나 피하기 게임 🍌</h1>
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="info">
+            <div class="score">점수: <span id="score">0</span></div>
+            <div class="controls">
+                <p>⬅️ 왼쪽 화살표: 왼쪽으로 이동</p>
+                <p>➡️ 오른쪽 화살표: 오른쪽으로 이동</p>
+                <p>목표: 떨어지는 바나나를 피하세요!</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="gameOver">
+        <h2>게임 오버!</h2>
+        <p>최종 점수: <span id="finalScore">0</span></p>
+        <button onclick="restartGame()">다시 시작</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const finalScoreElement = document.getElementById('finalScore');
+        const gameOverElement = document.getElementById('gameOver');
+
+        // 게임 상태
+        let gameRunning = true;
+        let score = 0;
+        let gameSpeed = 2;
+
+        // 플레이어
+        const player = {
+            x: canvas.width / 2 - 25,
+            y: canvas.height - 80,
+            width: 50,
+            height: 50,
+            speed: 7,
+            dx: 0
+        };
+
+        // 바나나 배열
+        let bananas = [];
+        let bananaSpawnRate = 0.02;
+
+        // 키 입력
+        const keys = {
+            ArrowLeft: false,
+            ArrowRight: false
+        };
+
+        // 이벤트 리스너
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                keys[e.key] = true;
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                keys[e.key] = false;
+                e.preventDefault();
+            }
+        });
+
+        // 플레이어 그리기
+        function drawPlayer() {
+            ctx.fillStyle = '#FF6B6B';
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+
+            // 플레이어 얼굴
+            ctx.fillStyle = '#FFF';
+            ctx.fillRect(player.x + 12, player.y + 15, 10, 10);
+            ctx.fillRect(player.x + 28, player.y + 15, 10, 10);
+
+            ctx.fillStyle = '#000';
+            ctx.fillRect(player.x + 15, player.y + 18, 4, 4);
+            ctx.fillRect(player.x + 31, player.y + 18, 4, 4);
+
+            ctx.fillRect(player.x + 15, player.y + 32, 20, 3);
+        }
+
+        // 바나나 그리기
+        function drawBanana(banana) {
+            ctx.save();
+            ctx.translate(banana.x + 15, banana.y + 20);
+            ctx.rotate(banana.rotation);
+
+            // 바나나 몸체
+            ctx.fillStyle = '#FFD93D';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 12, 20, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 바나나 줄무늬
+            ctx.strokeStyle = '#F4A460';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-5, -10);
+            ctx.lineTo(-3, 10);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(5, -10);
+            ctx.lineTo(3, 10);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // 바나나 생성
+        function createBanana() {
+            const banana = {
+                x: Math.random() * (canvas.width - 30),
+                y: -40,
+                width: 30,
+                height: 40,
+                speed: gameSpeed + Math.random() * 2,
+                rotation: Math.random() * Math.PI * 2
+            };
+            bananas.push(banana);
+        }
+
+        // 충돌 감지
+        function checkCollision(banana) {
+            return player.x < banana.x + banana.width &&
+                   player.x + player.width > banana.x &&
+                   player.y < banana.y + banana.height &&
+                   player.y + player.height > banana.y;
+        }
+
+        // 플레이어 이동
+        function movePlayer() {
+            if (keys.ArrowLeft && player.x > 0) {
+                player.x -= player.speed;
+            }
+            if (keys.ArrowRight && player.x + player.width < canvas.width) {
+                player.x += player.speed;
+            }
+        }
+
+        // 바나나 업데이트
+        function updateBananas() {
+            if (Math.random() < bananaSpawnRate) {
+                createBanana();
+            }
+
+            for (let i = bananas.length - 1; i >= 0; i--) {
+                bananas[i].y += bananas[i].speed;
+                bananas[i].rotation += 0.05;
+
+                // 충돌 체크
+                if (checkCollision(bananas[i])) {
+                    endGame();
+                }
+
+                // 화면 밖으로 나간 바나나 제거 및 점수 증가
+                if (bananas[i].y > canvas.height) {
+                    bananas.splice(i, 1);
+                    score++;
+                    scoreElement.textContent = score;
+
+                    // 난이도 증가
+                    if (score % 10 === 0) {
+                        gameSpeed += 0.5;
+                        bananaSpawnRate = Math.min(bananaSpawnRate + 0.005, 0.05);
+                    }
+                }
+            }
+        }
+
+        // 배경 그리기
+        function drawBackground() {
+            // 하늘
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#87CEEB');
+            gradient.addColorStop(1, '#E0F6FF');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 구름
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.beginPath();
+            ctx.arc(100, 100, 30, 0, Math.PI * 2);
+            ctx.arc(130, 100, 40, 0, Math.PI * 2);
+            ctx.arc(160, 100, 30, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(600, 150, 35, 0, Math.PI * 2);
+            ctx.arc(640, 150, 45, 0, Math.PI * 2);
+            ctx.arc(680, 150, 35, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 땅
+            ctx.fillStyle = '#90EE90';
+            ctx.fillRect(0, canvas.height - 60, canvas.width, 60);
+        }
+
+        // 게임 루프
+        function gameLoop() {
+            if (!gameRunning) return;
+
+            drawBackground();
+            movePlayer();
+            updateBananas();
+
+            // 바나나 그리기
+            bananas.forEach(banana => drawBanana(banana));
+
+            // 플레이어 그리기
+            drawPlayer();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 게임 종료
+        function endGame() {
+            gameRunning = false;
+            finalScoreElement.textContent = score;
+            gameOverElement.style.display = 'block';
+        }
+
+        // 게임 재시작
+        function restartGame() {
+            gameRunning = true;
+            score = 0;
+            gameSpeed = 2;
+            bananaSpawnRate = 0.02;
+            bananas = [];
+            player.x = canvas.width / 2 - 25;
+            scoreElement.textContent = score;
+            gameOverElement.style.display = 'none';
+            gameLoop();
+        }
+
+        // 게임 시작
+        gameLoop();
+    </script>
+</body>
+</html>
